@@ -7,11 +7,17 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality-gate:
     name: PHPUnit, Coverage & SonarCloud
     runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     services:
       postgres:
@@ -19,7 +25,7 @@ jobs:
         env:
           POSTGRES_DB: sistema_hoteis_test
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -30,12 +36,12 @@ jobs:
 
     steps:
       - name: Checkout do código-fonte
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Configurar PHP 8.2 com PCOV
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.2'
           extensions: pdo, pdo_pgsql, mbstring, iconv
@@ -52,8 +58,6 @@ jobs:
         run: composer install --no-interaction --prefer-dist
 
       - name: Importar schema e dados iniciais no PostgreSQL 18
-        env:
-          PGPASSWORD: postgres
         run: |
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y postgresql-client
@@ -69,7 +73,6 @@ jobs:
           DB_PORT: '5432'
           DB_NAME: sistema_hoteis_test
           DB_USER: postgres
-          DB_PASS: postgres
         run: |
           vendor/bin/phpunit --coverage-clover coverage.xml --coverage-text
           sed -i "s|${GITHUB_WORKSPACE}/||g" coverage.xml
@@ -93,7 +96,7 @@ jobs:
           '
 
       - name: Executar análise estática e cobertura no SonarCloud
-        uses: SonarSource/sonarcloud-github-action@master
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarcloud-github-action@ba3875ecf642b2129de2b589510c81a8b53dbf4e # master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
